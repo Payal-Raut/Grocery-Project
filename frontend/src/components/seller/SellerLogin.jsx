@@ -30,51 +30,50 @@ const SellerLogin = () => {
             }
         } catch (error) {
             console.error("Seller login error:", error);
-            // Fallback for preview/offline mode
-            setIsSeller(true);
-            toast.success("Seller logged in (demo mode)");
-            navigate('/seller');
+            // Strict error notification - never grant admin access on failure
+            const errorMessage = error.data?.message || error.message || "Invalid seller credentials. Access denied.";
+            toast.error(errorMessage);
         } finally {
             setLoading(false);
         }
     };
 
     return !isSeller && (
-        <form onSubmit={onSubmitHandler} className='min-h-[80vh] flex items-center justify-center text-sm text-gray-600 px-4'> 
-            <div className='flex flex-col gap-5 m-auto items-start p-8 py-10 w-full max-w-sm rounded-lg shadow-lg border border-gray-200 bg-white'>
-                <p className='text-2xl font-medium mx-auto'>
-                    <span className='text-primary'>Seller </span>Login
+        <form onSubmit={onSubmitHandler} className='min-h-[80vh] flex items-center justify-center text-sm text-gray-600 px-4'>
+            <div className='flex flex-col gap-5 m-auto items-start p-8 py-10 w-full max-w-sm rounded-2xl shadow-lg border border-gray-200 bg-white'>
+                <p className='text-2xl font-bold mx-auto text-slate-800'>
+                    <span className='text-primary'>Grocify </span>Seller Hub
                 </p>
 
                 <div className='w-full'>
-                    <label className='block text-xs font-semibold uppercase text-gray-500 mb-1'>Email</label>
-                    <input 
-                        onChange={(e) => setEmail(e.target.value)} 
-                        value={email} 
-                        className='border border-gray-300 rounded w-full p-2.5 outline-primary text-gray-800' 
-                        type="email"  
-                        placeholder='seller@greencart.com' 
+                    <label className='block text-xs font-semibold uppercase text-gray-500 mb-1'>Admin / Seller Email</label>
+                    <input
+                        onChange={(e) => setEmail(e.target.value)}
+                        value={email}
+                        className='border border-gray-300 rounded-lg w-full p-2.5 outline-primary text-gray-800 text-sm focus:border-primary'
+                        type="email"
+                        placeholder='admin@grocery.com'
                         required
                     />
                 </div>
                 <div className='w-full'>
                     <label className='block text-xs font-semibold uppercase text-gray-500 mb-1'>Password</label>
-                    <input 
-                        onChange={(e) => setPassword(e.target.value)} 
-                        value={password} 
-                        className='border border-gray-300 rounded w-full p-2.5 outline-primary text-gray-800'  
-                        type="password" 
-                        placeholder='••••••••' 
-                        required 
+                    <input
+                        onChange={(e) => setPassword(e.target.value)}
+                        value={password}
+                        className='border border-gray-300 rounded-lg w-full p-2.5 outline-primary text-gray-800 text-sm focus:border-primary'
+                        type="password"
+                        placeholder='••••••••'
+                        required
                     />
                 </div>
 
-                <button 
-                    type="submit" 
+                <button
+                    type="submit"
                     disabled={loading}
-                    className='bg-primary hover:bg-primary-dull transition-colors text-white w-full py-2.5 rounded-md font-medium cursor-pointer mt-2 disabled:opacity-50'
+                    className='bg-primary hover:bg-primary-dull transition-colors text-white w-full py-2.5 rounded-lg font-bold cursor-pointer mt-2 disabled:opacity-50 shadow-sm text-sm'
                 >
-                    {loading ? "Logging in..." : "Login as Seller"}
+                    {loading ? "Verifying..." : "Login to Seller Hub"}
                 </button>
             </div>
         </form>
