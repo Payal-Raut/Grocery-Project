@@ -1,18 +1,18 @@
 import express from 'express';
-import { 
-    placeOrder, 
-    getUserOrders, 
-    getAllOrders, 
-    updateOrderStatus 
+import {
+    placeOrder,
+    getUserOrders,
+    getAllOrders,
+    updateOrderStatus
 } from '../controllers/order.controller.js';
-import { optionalAuthUser } from '../middlewares/auth.middleware.js';
+import { authUser, optionalAuthUser } from '../middlewares/auth.middleware.js';
 import authSeller from '../middlewares/authSeller.middleware.js';
 
 const orderRouter = express.Router();
 
-// Customer order routes (supports both authenticated users and guest checkout)
+// Order creation supports guest checkout; viewing orders strictly requires authentication
 orderRouter.post('/create', optionalAuthUser, placeOrder);
-orderRouter.get('/user', optionalAuthUser, getUserOrders);
+orderRouter.get('/user', authUser, getUserOrders);
 
 // Seller order routes
 orderRouter.get('/seller/list', authSeller, getAllOrders);
