@@ -48,7 +48,7 @@ export const placeOrder = asyncHandler(async (req, res) => {
         paymentMethod === "UPI"
     );
 
-    const generatedTxnId = transactionId || (isOnlinePayment ? `TXN_HVT_${Date.now()}_${Math.floor(Math.random() * 9000 + 1000)}` : "");
+    const generatedTxnId = transactionId || (isOnlinePayment ? `TXN_GROCIFY_${Date.now()}_${Math.floor(Math.random() * 9000 + 1000)}` : "");
 
     let order;
 
@@ -154,6 +154,17 @@ export const placeOrder = asyncHandler(async (req, res) => {
 
 // Get User Orders : GET /api/order/user
 export const getUserOrders = asyncHandler(async (req, res) => {
+    const userId = req.userId || req.body?.userId;
+
+    // Strict Authorization Check: Never default query to {} for guests or unauthenticated visitors
+    if (!userId || userId === 'guest') {
+        return res.status(401).json({
+            success: false,
+            message: "Unauthorized: You must be logged in to view your orders",
+            orders: [],
+        });
+    }
+
     if (mongoose.connection.readyState !== 1) {
         return res.json({
             success: true,
@@ -161,8 +172,8 @@ export const getUserOrders = asyncHandler(async (req, res) => {
         });
     }
 
-    const userId = req.userId || req.body?.userId;
-    const query = (userId && userId !== 'guest') ? { userId } : {};
+    // Query is strictly bound to the authenticated user's ID
+    const query = { userId };
 
     let orders = [];
     try {
@@ -183,7 +194,7 @@ export const getUserOrders = asyncHandler(async (req, res) => {
                 ? item.product
                 : {
                     _id: item.product,
-                    name: item.name || "Harvesto Farm Fresh Item",
+                    name: item.name || "Grocify Fresh Item",
                     price: item.price || 0,
                     offerPrice: item.price || 0,
                     image: Array.isArray(item.image) && item.image.length > 0 ? item.image : ["https://images.unsplash.com/photo-1542838132-92c53300491e?auto=format&fit=crop&w=400&q=80"],
@@ -220,7 +231,7 @@ export const getAllOrders = asyncHandler(async (req, res) => {
                 ? item.product
                 : {
                     _id: item.product,
-                    name: item.name || "Harvesto Farm Fresh Item",
+                    name: item.name || "Grocify Fresh Item",
                     price: item.price || 0,
                     offerPrice: item.price || 0,
                     image: Array.isArray(item.image) && item.image.length > 0 ? item.image : ["https://images.unsplash.com/photo-1542838132-92c53300491e?auto=format&fit=crop&w=400&q=80"],

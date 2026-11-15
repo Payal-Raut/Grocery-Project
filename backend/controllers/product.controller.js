@@ -1,9 +1,10 @@
 import { asyncHandler } from "../utils/asyncHandler.js";
 import Product from "../models/product.model.js";
+import { uploadToCloudinary } from "../configs/cloudinary.js";
 
 // Add Product : POST /api/product/add
 export const addProduct = asyncHandler(async (req, res) => {
-    const { name, price, offerPrice, description, category, inStock, stock, image } = req.body;
+    const { name, price, offerPrice, description, category, inStock, stock } = req.body;
 
     if (!name || price === undefined || offerPrice === undefined || !category) {
         return res.status(400).json({
@@ -12,13 +13,35 @@ export const addProduct = asyncHandler(async (req, res) => {
         });
     }
 
+    // Process uploaded images via Cloudinary if files were sent
+    const imageUrls = [];
+    if (req.files && Array.isArray(req.files) && req.files.length > 0) {
+        for (const file of req.files) {
+            try {
+                const url = await uploadToCloudinary(file.buffer);
+                imageUrls.push(url);
+            } catch (uploadErr) {
+                console.warn("[Cloudinary Upload Note]:", uploadErr.message);
+            }
+        }
+    }
+
+    // Fallback if image URLs were passed as string/array or if uploads weren't provided
+    if (imageUrls.length === 0) {
+        if (req.body.image) {
+            if (Array.isArray(req.body.image)) imageUrls.push(...req.body.image);
+            else imageUrls.push(req.body.image);
+        } else {
+            imageUrls.push("https://images.unsplash.com/photo-1542838132-92c53300491e?auto=format&fit=crop&w=600&q=80");
+        }
+    }
+
     const descArray = Array.isArray(description)
         ? description
         : typeof description === "string"
-        ? description.split("\n").filter(Boolean)
-        : [];
+            ? description.split("\n").filter(Boolean)
+            : [];
 
-    const imageArray = Array.isArray(image) ? image : image ? [image] : [];
     const stockQty = stock !== undefined ? Number(stock) : 25;
 
     const product = await Product.create({
@@ -26,8 +49,8 @@ export const addProduct = asyncHandler(async (req, res) => {
         price: Number(price),
         offerPrice: Number(offerPrice),
         description: descArray,
-        category: category.toLowerCase(),
-        image: imageArray,
+        category: category.toLowerCase().trim(),
+        image: imageUrls,
         stock: stockQty,
         inStock: inStock !== undefined ? Boolean(inStock) : stockQty > 0,
     });
@@ -45,7 +68,7 @@ export const getProducts = asyncHandler(async (req, res) => {
     const filter = {};
 
     if (category) {
-        filter.category = category.toLowerCase();
+        filter.category = category.toLowerCase().trim();
     }
 
     if (search) {
@@ -86,13 +109,29 @@ export const updateProduct = asyncHandler(async (req, res) => {
 
     if (updateData.price !== undefined) updateData.price = Number(updateData.price);
     if (updateData.offerPrice !== undefined) updateData.offerPrice = Number(updateData.offerPrice);
-    if (updateData.category) updateData.category = updateData.category.toLowerCase();
+    if (updateData.category) updateData.category = updateData.category.toLowerCase().trim();
     if (updateData.stock !== undefined) {
         updateData.stock = Number(updateData.stock);
         if (updateData.stock <= 0) {
             updateData.inStock = false;
         } else if (updateData.inStock === undefined) {
             updateData.inStock = true;
+        }
+    }
+
+    // Upload newly attached replacement images if provided
+    if (req.files && Array.isArray(req.files) && req.files.length > 0) {
+        const newUrls = [];
+        for (const file of req.files) {
+            try {
+                const url = await uploadToCloudinary(file.buffer);
+                newUrls.push(url);
+            } catch (err) {
+                console.warn("[Cloudinary Update Note]:", err.message);
+            }
+        }
+        if (newUrls.length > 0) {
+            updateData.image = newUrls;
         }
     }
 
