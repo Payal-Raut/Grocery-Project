@@ -45,7 +45,7 @@ app.use(cors({
     credentials: true,
 }));
 
-// Centralized API Router
+// Centralized API Router (Mounted ONCE)
 app.use('/api', apiRouter);
 
 // Serve static frontend assets in production if built
@@ -58,10 +58,11 @@ if (process.env.NODE_ENV === 'production') {
         app.use(express.static(effectiveDistPath));
     }
 }
+
 app.get('/api/health', (req, res) => {
     res.json({
         status: 'ok',
-        service: 'Harvesto API',
+        service: 'Grocify API',
         uptimeSeconds: Math.floor(process.uptime()),
         timestamp: new Date().toISOString(),
     });
@@ -80,7 +81,7 @@ app.get('/api/health/metrics', (req, res) => {
         database: {
             status: dbState,
             host: mongoose.connection.host || 'localhost',
-            name: mongoose.connection.name || 'greencart',
+            name: mongoose.connection.name || 'Grocery',
         },
         memory: {
             rssMB: (memory.rss / (1024 * 1024)).toFixed(2),
@@ -97,11 +98,8 @@ app.get('/api/health/metrics', (req, res) => {
 });
 
 app.get('/', (req, res) => {
-    res.send('GreenCart API is running');
+    res.send('Grocify API is running');
 });
-
-// Centralized API Router
-app.use('/api', apiRouter);
 
 // Centralized error handling middleware
 app.use((err, req, res, next) => {
@@ -147,7 +145,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
         try {
             await connectDB();
             app.listen(PORT, () => {
-                console.log(`🚀 GreenCart backend server running on port ${PORT}`);
+                console.log(`🚀 Grocify backend server running on port ${PORT}`);
             });
         } catch (error) {
             console.error("❌ Failed to start server due to MongoDB error:", error.message);
