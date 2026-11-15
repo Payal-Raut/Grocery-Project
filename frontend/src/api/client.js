@@ -7,13 +7,16 @@ class ApiClient {
 
     async request(endpoint, options = {}) {
         const url = `${this.baseURL}${endpoint}`;
+        const isFormData = options.body instanceof FormData;
+
+        // Auto-omit Content-Type for FormData so browser sets multipart boundary
         const headers = {
-            'Content-Type': 'application/json',
+            ...(isFormData ? {} : { 'Content-Type': 'application/json' }),
             ...(options.headers || {}),
         };
 
         const controller = new AbortController();
-        const timeoutId = setTimeout(() => controller.abort(), options.timeout || 10000);
+        const timeoutId = setTimeout(() => controller.abort(), options.timeout || 25000);
 
         const config = {
             ...options,
@@ -22,7 +25,7 @@ class ApiClient {
             signal: controller.signal,
         };
 
-        if (options.body && typeof options.body === 'object' && !(options.body instanceof FormData)) {
+        if (options.body && typeof options.body === 'object' && !isFormData) {
             config.body = JSON.stringify(options.body);
         }
 
@@ -42,7 +45,7 @@ class ApiClient {
         } catch (error) {
             clearTimeout(timeoutId);
             if (error.name === 'AbortError') {
-                const timeoutErr = new Error(`Request timed out after ${options.timeout || 10000}ms`);
+                const timeoutErr = new Error(`Request timed out after ${options.timeout || 25000}ms`);
                 timeoutErr.status = 408;
                 throw timeoutErr;
             }
@@ -76,4 +79,3 @@ class ApiClient {
 
 export const apiClient = new ApiClient(BASE_URL);
 export default apiClient;
-
