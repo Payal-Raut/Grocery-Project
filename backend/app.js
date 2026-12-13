@@ -11,15 +11,15 @@ import mongoose from 'mongoose';
 import connectDB from './configs/db.js';
 import apiRouter from './routes/index.js';
 import { securityHeaders, sanitizeInput } from './middlewares/security.middleware.js';
+import { requestLogger, writeStructuredLog } from './middlewares/logger.middleware.js';
 
 const app = express();
 const PORT = process.env.PORT || 5000;
 
-// Apply security HTTP headers and request sanitization
 app.use(securityHeaders);
+app.use(requestLogger);
 app.use(sanitizeInput);
 
-// Allow frontend origins
 const configuredOrigins = process.env.ALLOWED_ORIGINS
     ? process.env.ALLOWED_ORIGINS.split(',').map((s) => s.trim())
     : [];
@@ -45,15 +45,12 @@ app.use(cors({
     credentials: true,
 }));
 
-// Centralized API Router (Mounted ONCE)
 app.use('/api', apiRouter);
 
-// Serve static frontend assets in production if built
 if (process.env.NODE_ENV === 'production') {
     const distCandidate1 = path.resolve('../frontend/dist');
     const distCandidate2 = path.resolve('./frontend/dist');
     const effectiveDistPath = fs.existsSync(distCandidate1) ? distCandidate1 : (fs.existsSync(distCandidate2) ? distCandidate2 : null);
-
     if (effectiveDistPath) {
         app.use(express.static(effectiveDistPath));
     }
@@ -68,7 +65,6 @@ app.get('/api/health', (req, res) => {
     });
 });
 
-// Production diagnostics & system metrics endpoint
 app.get('/api/health/metrics', (req, res) => {
     const memory = process.memoryUsage();
     const dbStates = ['disconnected', 'connected', 'connecting', 'disconnecting'];
@@ -101,31 +97,36 @@ app.get('/', (req, res) => {
     res.send('Grocify API is running');
 });
 
-// Centralized error handling middleware
 app.use((err, req, res, next) => {
     let statusCode = err.statusCode || 500;
     let message = err.message || "Internal Server Error";
     let errors = err.errors || [];
 
-    // Handle Mongoose Validation Error
     if (err.name === 'ValidationError') {
         statusCode = 400;
         message = "Validation Error";
         errors = Object.values(err.errors || {}).map((e) => e.message);
     }
 
-    // Handle Mongoose Bad ObjectId (CastError)
     if (err.name === 'CastError') {
         statusCode = 400;
         message = `Invalid format for resource identifier: ${err.value}`;
     }
 
-    // Handle MongoDB Duplicate Key Error (E11000)
     if (err.code === 11000) {
         statusCode = 409;
         const field = Object.keys(err.keyValue || {})[0] || 'field';
         message = `A record with this ${field} already exists`;
     }
+
+    writeStructuredLog({
+        level: statusCode >= 500 ? 'error' : 'warn',
+        requestId: req.requestId,
+        method: req.method,
+        path: req.originalUrl,
+        statusCode,
+        message,
+    });
 
     if (process.env.NODE_ENV !== 'production') {
         console.error(`[Server Error ${statusCode}] ${req.method} ${req.originalUrl}:`, err.message);
@@ -139,7 +140,6 @@ app.use((err, req, res, next) => {
     });
 });
 
-// Allow running directly via "node app.js" while also being imported by server.js
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
     const startServer = async () => {
         try {
