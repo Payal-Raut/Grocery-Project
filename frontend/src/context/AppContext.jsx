@@ -15,9 +15,10 @@ export const AppContextProvider = ({ children }) => {
     const [isSeller, setIsSeller] = useState(false);
     const [showUserLogin, setShowUserLogin] = useState(false);
     const [products, setProducts] = useState([]);
+    const [wishlist, setWishlist] = useState([]);
     const [cartItems, setCartItems] = useState(() => {
         try {
-            const saved = localStorage.getItem('greencart_items');
+            const saved = localStorage.getItem('grocify_items') || localStorage.getItem('greencart_items');
             return saved ? JSON.parse(saved) : {};
         } catch {
             return {};
@@ -25,22 +26,28 @@ export const AppContextProvider = ({ children }) => {
     });
     const [searchQuery, setSearchQuery] = useState("");
 
-    // Sync cart with localStorage
+    // Sync cart with localStorage and backend DB when logged in
     useEffect(() => {
         try {
-            localStorage.setItem('greencart_items', JSON.stringify(cartItems));
+            localStorage.setItem('grocify_items', JSON.stringify(cartItems));
         } catch (e) {
             console.error("Failed to save cart to localStorage", e);
         }
-    }, [cartItems]);
+        if (user) {
+            authApi.syncCart(cartItems).catch(() => null);
+        }
+    }, [cartItems, user]);
 
-    // Check existing authentication sessions on initial mount
+    // Check existing sessions on mount
     useEffect(() => {
         const verifySession = async () => {
             try {
                 const userRes = await authApi.checkAuth().catch(() => null);
                 if (userRes && userRes.success && userRes.user) {
                     setUser(userRes.user);
+                    if (userRes.user.cartItems && Object.keys(userRes.user.cartItems).length > 0) {
+                        setCartItems((prev) => ({ ...userRes.user.cartItems, ...prev }));
+                    }
                 }
             } catch {
                 // Session not active
@@ -59,6 +66,40 @@ export const AppContextProvider = ({ children }) => {
         verifySession();
     }, []);
 
+    // Load wishlist when user changes
+    useEffect(() => {
+        if (!user) {
+            setWishlist([]);
+            return;
+        }
+        authApi.getWishlist()
+            .then((res) => {
+                if (res?.success && Array.isArray(res.wishlist)) {
+                    setWishlist(res.wishlist);
+                }
+            })
+            .catch(() => null);
+    }, [user]);
+
+    const toggleWishlist = async (productId) => {
+        if (!user) {
+            toast.error("Please sign in to save items to your wishlist");
+            setShowUserLogin(true);
+            return;
+        }
+        try {
+            const res = await authApi.toggleWishlist(productId);
+            if (res.success && Array.isArray(res.wishlist)) {
+                setWishlist(res.wishlist);
+                toast.success(res.added ? "Saved to wishlist" : "Removed from wishlist");
+            }
+        } catch (err) {
+            toast.error(err.message || "Unable to update wishlist");
+        }
+    };
+
+    const isInWishlist = (productId) => wishlist.some((item) => (item._id || item) === productId);
+
     const addToCart = (itemId) => {
         if (!itemId) return;
         const targetProduct = products.find((p) => p._id === itemId);
@@ -74,13 +115,9 @@ export const AppContextProvider = ({ children }) => {
             return;
         }
 
-        if (cartData[itemId]) {
-            cartData[itemId] += 1;
-        } else {
-            cartData[itemId] = 1;
-        }
+        cartData[itemId] = (cartData[itemId] || 0) + 1;
         setCartItems(cartData);
-        toast.success("Added to cart");
+        toast.success("Added to basket");
     };
 
     const decrementStock = (orderedItems) => {
@@ -113,7 +150,7 @@ export const AppContextProvider = ({ children }) => {
             cartData[itemId] = quantity;
         }
         setCartItems(cartData);
-        toast.success("Cart updated");
+        toast.success("Basket updated");
     };
 
     const removeFromCart = (itemId) => {
@@ -126,7 +163,7 @@ export const AppContextProvider = ({ children }) => {
             }
         }
         setCartItems(cartData);
-        toast.success("Removed from cart");
+        toast.success("Removed from basket");
     };
 
     const fetchProducts = useCallback(async () => {
@@ -150,9 +187,7 @@ export const AppContextProvider = ({ children }) => {
     const getCartCount = () => {
         let totalCount = 0;
         for (const item in cartItems) {
-            if (cartItems[item] > 0) {
-                totalCount += cartItems[item];
-            }
+            if (cartItems[item] > 0) totalCount += cartItems[item];
         }
         return totalCount;
     };
@@ -191,7 +226,10 @@ export const AppContextProvider = ({ children }) => {
         updateCartItem,
         removeFromCart,
         searchQuery,
-        setSearchQuery
+        setSearchQuery,
+        wishlist,
+        toggleWishlist,
+        isInWishlist,
     };
 
     return (

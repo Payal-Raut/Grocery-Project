@@ -1,13 +1,17 @@
 {
-  "name": "Harvesto — Farm Fresh Groceries",
-  "short_name": "Harvesto",
+  "name": "Grocify — Farm Fresh Groceries",
+  "short_name": "Grocify",
   "start_url": "/",
   "display": "standalone",
   "orientation": "portrait",
   "background_color": "#f8fafc",
   "theme_color": "#059669",
-  "description": "Daily farm-fresh organic groceries, fruits, vegetables, and pantry staples delivered in 15 minutes.",
-  "categories": ["shopping", "food", "groceries"],
+  "description": "Grocify delivers farm-fresh organic groceries, fruits, vegetables, dairy, and daily staples fast.",
+  "categories": [
+    "shopping",
+    "food",
+    "groceries"
+  ],
   "icons": [
     {
       "src": "/favicon.svg",
@@ -17,4 +21,3 @@
     }
   ]
 }
-

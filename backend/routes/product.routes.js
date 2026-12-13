@@ -2,21 +2,26 @@ import express from 'express';
 import {
     addProduct,
     getProducts,
+    getTrendingProducts,
+    getProductRecommendations,
     getProduct,
     updateProduct,
     changeStock,
-    deleteProduct
+    deleteProduct,
 } from '../controllers/product.controller.js';
+import { optionalAuthUser } from '../middlewares/auth.middleware.js';
 import authSeller from '../middlewares/authSeller.middleware.js';
 import upload from '../middlewares/upload.middleware.js';
 
 const productRouter = express.Router();
 
-// Public routes
+// Public routes (specific routes MUST come before '/:id')
 productRouter.get('/list', getProducts);
+productRouter.get('/trending', optionalAuthUser, getTrendingProducts);
+productRouter.get('/recommendations/:id', getProductRecommendations);
 productRouter.get('/:id', getProduct);
 
-// Protected seller routes (supports multi-image upload up to 4 images)
+// Protected seller routes
 productRouter.post('/add', authSeller, upload.array('images', 4), addProduct);
 productRouter.put('/update/:id', authSeller, upload.array('images', 4), updateProduct);
 productRouter.patch('/stock/:id', authSeller, changeStock);

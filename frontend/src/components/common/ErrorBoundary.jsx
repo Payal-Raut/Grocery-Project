@@ -27,13 +27,13 @@ class ErrorBoundary extends React.Component {
                     </div>
                     <h2 className="text-2xl font-black text-slate-800 tracking-tight">Something Went Wrong</h2>
                     <p className="text-slate-500 text-sm mt-1 max-w-md">
-                        Harvesto encountered an unexpected error while loading this view. Your cart items and orders are safely preserved.
+                        Grocify encountered an unexpected error while loading this view. Your basket and orders are safely preserved.
                     </p>
                     <button
                         onClick={this.handleReload}
                         className="mt-6 px-6 py-2.5 bg-primary hover:bg-primary-dull text-white rounded-full font-bold text-xs shadow-md shadow-emerald-600/20 transition cursor-pointer"
                     >
-                        Back to Fresh Groceries
+                        Back to Grocify Home
                     </button>
                 </div>
             );
@@ -44,4 +44,3 @@ class ErrorBoundary extends React.Component {
 }
 
 export default ErrorBoundary;
-

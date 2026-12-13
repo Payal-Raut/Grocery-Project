@@ -1,101 +1,44 @@
 import React, { useEffect, useState } from 'react';
 import { useAppContext } from '../context/AppContext';
-import { assets, dummyAddress } from '../assets/assets';
+
 import { toast } from 'react-hot-toast';
 import { orderApi, addressApi } from '../api';
 import PaymentModal from '../components/PaymentModal';
 
 const Cart = () => {
-    const [showAddress, setShowAddress] = useState(false);
-    const { products, currency, cartItems, setCartItems, removeFromCart, getCartCount, updateCartItem, navigate, getCartAmount, decrementStock } = useAppContext();
 
-    const defaultSafeAddress = {
-        _id: "addr_default_1",
-        firstName: "Rameshwar",
-        lastName: "Mane",
-        email: "rameshwar@harvesto.com",
-        street: "Green Park Avenue, Flat 402",
-        city: "Mumbai",
-        state: "Maharashtra",
-        zipCode: "400001",
-        zipcode: "400001",
-        country: "India",
-        phone: "+91 98765 43210"
-    };
-
-    const isGSAddress = (a) =>
-        !a ||
-        (typeof a.firstName === 'string' && a.firstName.toLowerCase().includes('great')) ||
-        (typeof a.lastName === 'string' && a.lastName.toLowerCase().includes('stack')) ||
-        (typeof a.street === 'string' && a.street.includes('Street 123')) ||
-        (typeof a.email === 'string' && a.email.toLowerCase().includes('greatstack'));
+    const { products, currency, cartItems, setCartItems, removeFromCart, getCartCount, updateCartItem, navigate, getCartAmount, decrementStock, user } = useAppContext();
 
     const [cartArray, setCartArray] = useState([]);
-    const [addressList, setAddressList] = useState(dummyAddress);
-    const [selectedAddress, setSelectedAddress] = useState(dummyAddress[0]);
+    const [addressList, setAddressList] = useState([]);
+    const [selectedAddress, setSelectedAddress] = useState(null);
     const [paymentMethod, setPaymentMethod] = useState("COD");
     const [submitting, setSubmitting] = useState(false);
     const [showPaymentModal, setShowPaymentModal] = useState(false);
 
-    const activeAddress = selectedAddress && !isGSAddress(selectedAddress) ? selectedAddress : defaultSafeAddress;
-
     useEffect(() => {
         const fetchAddresses = async () => {
-            const isGreatStack = (a) =>
-                !a ||
-                (typeof a.firstName === 'string' && a.firstName.toLowerCase().includes('great')) ||
-                (typeof a.lastName === 'string' && a.lastName.toLowerCase().includes('stack')) ||
-                (typeof a.street === 'string' && a.street.includes('Street 123')) ||
-                (typeof a.email === 'string' && a.email.toLowerCase().includes('greatstack'));
-
             try {
                 const res = await addressApi.getAddresses().catch(() => null);
-                const localSavedRaw = localStorage.getItem('greencart_saved_addresses');
-                let localSaved = localSavedRaw ? JSON.parse(localSavedRaw) : [];
-
-                // Filter out any stale references to "Great Stack"
-                localSaved = localSaved.filter((a) => !isGreatStack(a));
-                localStorage.setItem('greencart_saved_addresses', JSON.stringify(localSaved));
-
                 let apiAddresses = [];
                 if (res && res.success && Array.isArray(res.addresses)) {
-                    apiAddresses = res.addresses.filter((a) => !isGreatStack(a));
+                    apiAddresses = res.addresses;
                 }
 
-                const cleanDummy = dummyAddress.filter((a) => !isGreatStack(a));
-                let combined = [...apiAddresses, ...localSaved, ...cleanDummy];
+                const localRaw = localStorage.getItem('grocify_saved_addresses');
+                const localSaved = localRaw ? JSON.parse(localRaw) : [];
 
-                if (combined.length === 0) {
-                    combined = [{
-                        _id: "addr_default_1",
-                        firstName: "Rameshwar",
-                        lastName: "Mane",
-                        email: "rameshwar@harvesto.com",
-                        street: "Green Park Avenue, Flat 402",
-                        city: "Mumbai",
-                        state: "Maharashtra",
-                        zipCode: "400001",
-                        zipcode: "400001",
-                        country: "India",
-                        phone: "+91 98765 43210"
-                    }];
-                }
+                const combined = [...apiAddresses, ...localSaved];
 
-                // Ensure all addresses have zipCode
-                combined = combined.map(addr => ({
-                    ...addr,
-                    zipCode: String(addr.zipCode || addr.zipcode || '400001'),
-                    zipcode: String(addr.zipCode || addr.zipcode || '400001'),
-                }));
-
-                setAddressList(combined);
                 if (combined.length > 0) {
-                    setSelectedAddress(combined[0]);
+                    setAddressList(combined);
+                    setSelectedAddress(combined.find(a => a.isDefault) || combined[0]);
+                } else {
+                    setAddressList([]);
+                    setSelectedAddress(null);
                 }
             } catch {
-                const cleanDummy = dummyAddress.filter((a) => !isGreatStack(a));
-                setAddressList(cleanDummy);
-                setSelectedAddress(cleanDummy[0]);
+                setAddressList([]);
             }
         };
 
@@ -125,9 +68,10 @@ const Cart = () => {
     const taxAmount = Math.round(cartAmount * 0.02);
     const totalAmount = cartAmount + taxAmount;
 
-    const executeOrderPlacement = async ({ paymentMethodOverride, isPaid = false, transactionId = '' }) => {
+    const executeOrderPlacement = async ({ paymentMethodOverride, isPaid = false, transactionId = '', razorpayOrderId = '' }) => {
         if (!selectedAddress) {
-            toast.error("Please select a delivery address");
+            toast.error("Please add and select a delivery address");
+            navigate('/add-address');
             return;
         }
 
@@ -141,73 +85,26 @@ const Cart = () => {
                 quantity: item.quantity,
             })),
             amount: totalAmount,
-            address: {
-                firstName: activeAddress.firstName || "Rameshwar",
-                lastName: activeAddress.lastName || "Mane",
-                email: activeAddress.email || "rameshwar@harvesto.com",
-                street: activeAddress.street || "Green Park Avenue, Flat 402",
-                city: activeAddress.city || "Mumbai",
-                state: activeAddress.state || "Maharashtra",
-                zipCode: String(activeAddress.zipCode || activeAddress.zipcode || "400001"),
-                zipcode: String(activeAddress.zipCode || activeAddress.zipcode || "400001"),
-                country: activeAddress.country || "India",
-                phone: activeAddress.phone || "+91 98765 43210",
-            },
+            address: selectedAddress,
             paymentMethod: paymentMethodOverride || paymentMethod,
             isPaid,
             transactionId,
+            razorpayOrderId,
         };
 
         try {
-            const res = await orderApi.create(orderData).catch(() => null);
-            const confirmedOrder = (res && res.order) ? res.order : {
-                _id: `ord_${Date.now()}`,
-                items: orderData.items,
-                amount: orderData.amount,
-                address: orderData.address,
-                paymentMethod: orderData.paymentMethod,
-                isPaid: orderData.isPaid,
-                transactionId: orderData.transactionId,
-                status: 'Order Placed',
-                createdAt: new Date().toISOString(),
-            };
-
-            try {
-                const storedRaw = localStorage.getItem('harvesto_user_orders');
-                const storedOrders = storedRaw ? JSON.parse(storedRaw) : [];
-                localStorage.setItem('harvesto_user_orders', JSON.stringify([confirmedOrder, ...storedOrders]));
-            } catch (e) {
-                console.error("Local order save note:", e);
+            const res = await orderApi.create(orderData);
+            if (res && res.success) {
+                decrementStock(cartArray);
+                setCartItems({});
+                toast.success(isPaid ? "Payment successful! Order confirmed with Grocify." : "Order placed successfully with Grocify!");
+                navigate('/my-orders');
+            } else {
+                toast.error(res?.message || "Order placement failed");
             }
-
-            decrementStock(cartArray);
-            toast.success(isPaid ? "Payment successful! Order confirmed with Harvesto." : "Order placed successfully with Harvesto!");
-            setCartItems({});
-            navigate('/my-orders');
         } catch (error) {
             console.error("Order placement error:", error);
-            const fallbackOrder = {
-                _id: `ord_${Date.now()}`,
-                items: orderData.items,
-                amount: orderData.amount,
-                address: orderData.address,
-                paymentMethod: orderData.paymentMethod,
-                isPaid: orderData.isPaid,
-                transactionId: orderData.transactionId,
-                status: 'Order Placed',
-                createdAt: new Date().toISOString(),
-            };
-            try {
-                const storedRaw = localStorage.getItem('harvesto_user_orders');
-                const storedOrders = storedRaw ? JSON.parse(storedRaw) : [];
-                localStorage.setItem('harvesto_user_orders', JSON.stringify([fallbackOrder, ...storedOrders]));
-            } catch {
-                // ignore
-            }
-            decrementStock(cartArray);
-            setCartItems({});
-            toast.success("Order placed successfully with Harvesto!");
-            navigate('/my-orders');
+            toast.error(error.data?.message || error.message || "Failed to confirm order. Please try again.");
         } finally {
             setSubmitting(false);
             setShowPaymentModal(false);
@@ -216,7 +113,8 @@ const Cart = () => {
 
     const handlePlaceOrderClick = () => {
         if (!selectedAddress) {
-            toast.error("Please select a delivery address");
+            toast.error("Please add and select a delivery address first");
+            navigate('/add-address');
             return;
         }
 
@@ -233,13 +131,13 @@ const Cart = () => {
                 <div className="w-24 h-24 rounded-full bg-emerald-50 flex items-center justify-center mb-5 text-4xl">
                     🧺
                 </div>
-                <h2 className="text-2xl sm:text-3xl font-extrabold text-slate-800">Your Harvest Basket is Empty</h2>
-                <p className="text-slate-500 mt-2 max-w-sm text-sm">Explore our farm-fresh vegetables, seasonal fruits, and pantry essentials.</p>
-                <button 
+                <h2 className="text-2xl sm:text-3xl font-extrabold text-slate-800">Your Basket is Empty</h2>
+                <p className="text-slate-500 mt-2 max-w-sm text-sm">Explore fresh farm vegetables, crisp fruits, and daily pantry staples.</p>
+                <button
                     onClick={() => { navigate('/products'); window.scrollTo(0, 0); }}
                     className="mt-6 px-8 py-3 bg-primary hover:bg-primary-dull text-white rounded-full font-bold text-sm shadow-md shadow-emerald-600/20 transition cursor-pointer active:scale-95"
                 >
-                    Browse Daily Fresh Deals
+                    Browse Groceries
                 </button>
             </div>
         );
@@ -253,193 +151,168 @@ const Cart = () => {
                 onClose={() => setShowPaymentModal(false)}
                 totalAmount={totalAmount}
                 currency={currency}
-                onPaymentSuccess={({ paymentMethod, transactionId }) => {
-                    executeOrderPlacement({ paymentMethodOverride: paymentMethod, isPaid: true, transactionId });
+                customerInfo={{
+                    name: selectedAddress ? `${selectedAddress.firstName} ${selectedAddress.lastName}` : (user?.name || ""),
+                    email: selectedAddress?.email || (user?.email || ""),
+                    phone: selectedAddress?.phone || "",
+                }}
+                onPaymentSuccess={({ paymentMethod, transactionId, razorpayOrderId }) => {
+                    executeOrderPlacement({ paymentMethodOverride: paymentMethod, isPaid: true, transactionId, razorpayOrderId });
                 }}
             />
 
-            {/* Cart Items Table */}
-            <div className='flex-1 bg-white border border-slate-200/80 rounded-3xl p-5 sm:p-8 shadow-sm'>
-                <div className="flex items-center justify-between pb-4 mb-4 border-b border-slate-100">
-                    <div>
-                        <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">
-                            Harvest Basket
-                        </h1>
-                        <p className="text-xs text-slate-500 mt-0.5">
-                            {cartCount} item{cartCount > 1 ? 's' : ''} ready for express delivery
-                        </p>
-                    </div>
-                    <span className="text-xs font-semibold text-emerald-700 bg-emerald-50 px-3 py-1 rounded-full border border-emerald-200">
-                        ⚡ 15-Min Delivery
-                    </span>
+            {/* Left Items Column */}
+            <div className="flex-1 space-y-4">
+                <div className="flex items-center justify-between pb-4 border-b border-slate-200">
+                    <h1 className="text-2xl font-black text-slate-900 tracking-tight">Shopping Basket</h1>
+                    <span className="text-xs font-bold text-slate-500 bg-slate-100 px-3 py-1 rounded-full">{cartCount} items</span>
                 </div>
 
-                <div className="grid grid-cols-[2.5fr_1fr_1fr] text-slate-400 text-xs font-bold uppercase tracking-wider pb-3 border-b border-slate-100">
-                    <p className="text-left">Item Details</p>
-                    <p className="text-center">Subtotal</p>
-                    <p className="text-center">Remove</p>
-                </div>
-
-                <div className="divide-y divide-slate-100">
-                    {cartArray.map((product) => (
-                        <div key={product._id} className="grid grid-cols-[2.5fr_1fr_1fr] items-center py-4 gap-2">
-                            <div className="flex items-center gap-3 sm:gap-4">
-                                <div 
-                                    onClick={() => {
-                                        navigate(`/products/${product.category.toLowerCase()}/${product._id}`);
-                                        window.scrollTo(0, 0);
-                                    }} 
-                                    className="cursor-pointer w-16 h-16 sm:w-20 sm:h-20 flex items-center justify-center border border-slate-200 rounded-2xl p-1 bg-slate-50 shrink-0 hover:border-primary transition"
-                                >
-                                    <img className="max-w-full max-h-full object-contain" src={product.image?.[0]} alt={product.name} />
+                <div className="divide-y divide-slate-100 bg-white border border-slate-200/80 rounded-3xl p-5 shadow-xs">
+                    {cartArray.map((item) => (
+                        <div key={item._id} className="py-4 first:pt-0 last:pb-0 flex items-center justify-between gap-4">
+                            <div className="flex items-center gap-3.5">
+                                <div className="w-16 h-16 rounded-2xl bg-slate-50 border border-slate-200 p-1.5 flex items-center justify-center shrink-0">
+                                    <img src={item.image?.[0]} alt={item.name} className="max-h-full max-w-full object-contain" />
                                 </div>
-                                <div className="min-w-0">
-                                    <p className="font-bold text-slate-800 text-xs sm:text-sm truncate">{product.name}</p>
-                                    <p className="text-xs text-slate-400 capitalize">{product.category}</p>
-                                    
-                                    <div className='flex items-center gap-2 mt-1.5'>
-                                        <label className="text-[11px] text-slate-500 font-semibold">Qty:</label>
-                                        <select 
-                                            onChange={e => updateCartItem(product._id, Number(e.target.value))} 
-                                            value={cartItems[product._id] || 1} 
-                                            className='border border-slate-200 rounded-lg px-2 py-0.5 outline-none text-xs text-slate-700 font-bold bg-white'
-                                        >
-                                            {Array.from({ length: Math.max(Number(cartItems[product._id]) || 1, 9) }).map((_, index) => (
-                                                <option key={index} value={index + 1}>{index + 1}</option>
-                                            ))}
-                                        </select>
-                                    </div>
+                                <div>
+                                    <h3 className="text-sm font-bold text-slate-800 line-clamp-1">{item.name}</h3>
+                                    <p className="text-xs text-slate-400 capitalize">{item.category}</p>
+                                    <span className="text-sm font-black text-slate-900 mt-1 block">
+                                        {currency}{item.offerPrice || item.price}
+                                    </span>
                                 </div>
                             </div>
 
-                            <p className="text-center font-bold text-slate-800 text-sm sm:text-base">
-                                {currency}{product.offerPrice * (cartItems[product._id] || 1)}
-                            </p>
+                            <div className="flex items-center gap-3">
+                                <div className="flex items-center border border-slate-200 rounded-xl overflow-hidden bg-slate-50">
+                                    <button
+                                        onClick={() => removeFromCart(item._id)}
+                                        className="w-8 h-8 flex items-center justify-center font-bold text-slate-600 hover:bg-slate-200 transition cursor-pointer"
+                                    >
+                                        -
+                                    </button>
+                                    <span className="w-8 text-center text-xs font-bold text-slate-800">{item.quantity}</span>
+                                    <button
+                                        onClick={() => updateCartItem(item._id, item.quantity + 1)}
+                                        className="w-8 h-8 flex items-center justify-center font-bold text-slate-600 hover:bg-slate-200 transition cursor-pointer"
+                                    >
+                                        +
+                                    </button>
+                                </div>
 
-                            <button 
-                                onClick={() => removeFromCart(product._id)} 
-                                className="cursor-pointer mx-auto p-2 hover:bg-rose-50 rounded-xl transition text-rose-500"
-                                aria-label={`Remove ${product.name} from basket`}
-                            >
-                                <img src={assets.remove_icon} alt="Remove" className='w-4 h-4 opacity-60 hover:opacity-100' />
-                            </button>
+                                <button
+                                    onClick={() => updateCartItem(item._id, 0)}
+                                    className="text-xs text-rose-500 hover:text-rose-700 p-1.5 rounded-lg hover:bg-rose-50 transition cursor-pointer"
+                                    title="Remove item"
+                                >
+                                    ✕
+                                </button>
+                            </div>
                         </div>
                     ))}
                 </div>
-
-                <button 
-                    onClick={() => { navigate("/products"); window.scrollTo(0, 0); }} 
-                    className="inline-flex items-center gap-2 text-primary font-bold text-xs sm:text-sm hover:underline mt-6 cursor-pointer"
-                >
-                    <span>←</span> Add more fresh items
-                </button>
             </div>
 
-            {/* Checkout & Summary Sidebar */}
-            <div className="lg:w-[380px] w-full bg-white border border-slate-200/80 p-6 sm:p-7 rounded-3xl h-fit shadow-sm space-y-6">
-                <h2 className="text-lg font-extrabold text-slate-900 pb-3 border-b border-slate-100">
-                    Order Summary
-                </h2>
-
+            {/* Right Summary Column */}
+            <div className="w-full lg:w-96 space-y-6">
                 {/* Delivery Address Card */}
-                <div>
-                    <div className="flex justify-between items-center mb-1.5">
-                        <span className="text-xs font-bold uppercase tracking-wider text-slate-500">Shipping To</span>
-                        <button 
-                            onClick={() => setShowAddress(!showAddress)} 
-                            className="text-primary text-xs font-bold hover:underline cursor-pointer"
+                <div className="bg-white border border-slate-200/80 rounded-3xl p-5 shadow-xs space-y-3">
+                    <div className="flex items-center justify-between">
+                        <span className="text-xs font-bold uppercase tracking-wider text-slate-400">Delivery Address</span>
+                        <button
+                            onClick={() => navigate('/add-address')}
+                            className="text-xs font-bold text-primary hover:underline cursor-pointer"
                         >
-                            Change
+                            {addressList.length > 0 ? "+ Add New" : "Add Address"}
                         </button>
                     </div>
 
-                    <div className="relative bg-slate-50 border border-slate-200 rounded-xl p-3 text-xs text-slate-600">
-                        <p className="font-semibold text-slate-800">
-                            {activeAddress ? `${activeAddress.firstName} ${activeAddress.lastName}` : "No address selected"}
-                        </p>
-                        <p className="mt-0.5 line-clamp-2">
-                            {activeAddress ? `${activeAddress.street}, ${activeAddress.city}, ${activeAddress.state} - ${activeAddress.zipCode || activeAddress.zipcode}` : "Please add a shipping address"}
-                        </p>
-
-                        {showAddress && (
-                            <div className="absolute top-full left-0 right-0 z-30 mt-1 bg-white border border-slate-200 rounded-xl shadow-xl p-2 text-xs divide-y divide-slate-100 max-h-56 overflow-y-auto">
-                                {addressList.map((addr, index) => (
-                                    <div 
-                                        key={addr._id || index} 
-                                        onClick={() => { setSelectedAddress(addr); setShowAddress(false); }} 
-                                        className={`p-2 hover:bg-emerald-50 rounded-lg cursor-pointer transition ${selectedAddress === addr ? 'bg-emerald-50/70 font-semibold' : ''}`}
-                                    >
-                                        <p className="font-bold text-slate-800">{addr.firstName} {addr.lastName}</p>
-                                        <p className="text-slate-500 text-[11px] truncate">{addr.street}, {addr.city}</p>
-                                    </div>
-                                ))}
-                                <button 
-                                    onClick={() => navigate("/add-address")} 
-                                    className="w-full text-center text-primary font-bold py-2 hover:bg-emerald-50 rounded-lg transition"
+                    {addressList.length > 0 ? (
+                        <div className="space-y-2">
+                            {addressList.map((addr, idx) => (
+                                <div
+                                    key={addr._id || idx}
+                                    onClick={() => setSelectedAddress(addr)}
+                                    className={`p-3 rounded-2xl border transition cursor-pointer ${selectedAddress?._id === addr._id
+                                        ? "border-primary bg-emerald-50/50 ring-1 ring-emerald-500"
+                                        : "border-slate-200 hover:border-slate-300"
+                                        }`}
                                 >
-                                    + Add New Address
-                                </button>
-                            </div>
-                        )}
-                    </div>
+                                    <p className="text-xs font-bold text-slate-800">{addr.firstName} {addr.lastName}</p>
+                                    <p className="text-[11px] text-slate-500 truncate">{addr.street}, {addr.city}</p>
+                                    <p className="text-[11px] text-slate-400">{addr.state} - {addr.zipCode || addr.zipcode} • 📞 {addr.phone}</p>
+                                </div>
+                            ))}
+                        </div>
+                    ) : (
+                        <div className="p-4 text-center border-2 border-dashed border-slate-200 rounded-2xl">
+                            <p className="text-xs text-slate-500">No delivery address saved yet.</p>
+                            <button
+                                onClick={() => navigate('/add-address')}
+                                className="mt-2 text-xs font-bold text-primary hover:underline"
+                            >
+                                + Add Delivery Address
+                            </button>
+                        </div>
+                    )}
                 </div>
 
-                {/* Payment Option Selection */}
-                <div>
-                    <label className="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1.5">Payment Method</label>
+                {/* Payment Method Selector */}
+                <div className="bg-white border border-slate-200/80 rounded-3xl p-5 shadow-xs space-y-3">
+                    <span className="text-xs font-bold uppercase tracking-wider text-slate-400">Payment Option</span>
                     <div className="grid grid-cols-2 gap-2">
                         <button
-                            type="button"
                             onClick={() => setPaymentMethod("COD")}
-                            className={`p-2.5 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer transition ${
-                                paymentMethod === "COD" 
-                                    ? "bg-emerald-50 border-primary text-emerald-800 ring-2 ring-emerald-100" 
-                                    : "border-slate-200 text-slate-600 hover:bg-slate-50"
-                            }`}
+                            className={`py-3 px-3 rounded-2xl border text-xs font-bold transition cursor-pointer text-center ${paymentMethod === "COD"
+                                ? "border-primary bg-emerald-50 text-emerald-800 ring-1 ring-emerald-500"
+                                : "border-slate-200 text-slate-600 hover:bg-slate-50"
+                                }`}
                         >
-                            <span>💵</span> Cash on Delivery
+                            💵 Cash on Delivery
                         </button>
                         <button
-                            type="button"
                             onClick={() => setPaymentMethod("Online")}
-                            className={`p-2.5 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer transition ${
-                                paymentMethod === "Online" 
-                                    ? "bg-emerald-50 border-primary text-emerald-800 ring-2 ring-emerald-100" 
-                                    : "border-slate-200 text-slate-600 hover:bg-slate-50"
-                            }`}
+                            className={`py-3 px-3 rounded-2xl border text-xs font-bold transition cursor-pointer text-center ${paymentMethod === "Online"
+                                ? "border-primary bg-emerald-50 text-emerald-800 ring-1 ring-emerald-500"
+                                : "border-slate-200 text-slate-600 hover:bg-slate-50"
+                                }`}
                         >
-                            <span>💳</span> Online UPI / Card
+                            ⚡ Razorpay Online
                         </button>
                     </div>
                 </div>
 
-                {/* Breakdown Costs */}
-                <div className="space-y-2.5 pt-4 border-t border-slate-100 text-xs text-slate-600">
-                    <div className="flex justify-between">
-                        <span>Items Subtotal</span>
-                        <span className="font-semibold text-slate-800">{currency}{cartAmount}</span>
+                {/* Bill Breakdown */}
+                <div className="bg-white border border-slate-200/80 rounded-3xl p-5 shadow-xs space-y-3">
+                    <span className="text-xs font-bold uppercase tracking-wider text-slate-400">Bill Details</span>
+                    <div className="space-y-2 text-xs text-slate-600">
+                        <div className="flex justify-between">
+                            <span>Subtotal</span>
+                            <span className="font-bold text-slate-800">{currency}{cartAmount}</span>
+                        </div>
+                        <div className="flex justify-between">
+                            <span>Handling & Tax (2%)</span>
+                            <span className="font-bold text-slate-800">{currency}{taxAmount}</span>
+                        </div>
+                        <div className="flex justify-between">
+                            <span>Delivery Partner Fee</span>
+                            <span className="font-bold text-emerald-600">FREE</span>
+                        </div>
+                        <div className="pt-3 border-t border-slate-100 flex justify-between text-sm font-black text-slate-900">
+                            <span>Grand Total</span>
+                            <span className="text-primary text-base">{currency}{totalAmount}</span>
+                        </div>
                     </div>
-                    <div className="flex justify-between">
-                        <span>Delivery Partner Fee</span>
-                        <span className="text-emerald-600 font-bold">FREE (Promotional)</span>
-                    </div>
-                    <div className="flex justify-between">
-                        <span>Govt Tax (2%)</span>
-                        <span className="font-semibold text-slate-800">{currency}{taxAmount}</span>
-                    </div>
-                    <div className="flex justify-between text-base font-extrabold text-slate-900 pt-2 border-t border-slate-100">
-                        <span>To Pay:</span>
-                        <span className="text-primary text-lg">{currency}{totalAmount}</span>
-                    </div>
-                </div>
 
-                <button 
-                    onClick={handlePlaceOrderClick} 
-                    disabled={submitting}
-                    className="w-full py-3.5 bg-primary hover:bg-primary-dull text-white font-extrabold rounded-full transition shadow-lg shadow-emerald-600/20 cursor-pointer disabled:opacity-50 text-sm active:scale-95"
-                >
-                    {submitting ? "Placing Your Order..." : paymentMethod === "Online" ? `Proceed to Pay • ${currency}${totalAmount}` : `Place Order • ${currency}${totalAmount}`}
-                </button>
+                    <button
+                        onClick={handlePlaceOrderClick}
+                        disabled={submitting || cartArray.length === 0}
+                        className="w-full mt-4 py-3.5 px-4 bg-primary hover:bg-primary-dull text-white text-sm font-bold rounded-2xl shadow-lg shadow-emerald-600/30 transition cursor-pointer disabled:opacity-50"
+                    >
+                        {submitting ? "Processing Order..." : `Place Order (${paymentMethod === "Online" ? "Razorpay" : "COD"})`}
+                    </button>
+                </div>
             </div>
         </div>
     );

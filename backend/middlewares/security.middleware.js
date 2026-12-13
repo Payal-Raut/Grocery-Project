@@ -15,7 +15,7 @@ export const rateLimiter = ({
     message = "Too many requests from this IP, please try again later",
 } = {}) => {
     return (req, res, next) => {
-        const ip = req.ip || req.headers['x-forwarded-for'] || req.socket.remoteAddress || 'unknown';
+        const ip = req.ip || req.headers?.['x-forwarded-for'] || req.socket?.remoteAddress || 'unknown';
         const now = Date.now();
         const record = requestCounts.get(ip) || { count: 0, resetTime: now + windowMs };
 

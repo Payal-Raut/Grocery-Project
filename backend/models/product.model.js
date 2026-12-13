@@ -35,12 +35,19 @@ const productSchema = new mongoose.Schema({
         type: Number,
         required: true,
         default: 25,
-    }
+    },
+    ratingAverage: {
+        type: Number,
+        default: 0,
+    },
+    ratingCount: {
+        type: Number,
+        default: 0,
+    },
 }, {
     timestamps: true,
 });
 
-// Indexes for query performance and fast category / text search
 productSchema.index({ category: 1, inStock: 1, offerPrice: 1 });
 productSchema.index({ name: 'text' });
 

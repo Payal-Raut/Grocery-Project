@@ -46,9 +46,17 @@ const orderSchema = new Schema({
         enum: ['Order Placed', 'Processing', 'Shipped', 'Delivered', 'Cancelled'],
         default: 'Order Placed',
     },
+    deliveredAt: {
+        type: Date,
+    },
     paymentMethod: {
         type: String,
         default: 'COD',
+    },
+    paymentStatus: {
+        type: String,
+        enum: ['Pending', 'Paid', 'Failed', 'Refunded'],
+        default: 'Pending',
     },
     isPaid: {
         type: Boolean,
@@ -58,13 +66,84 @@ const orderSchema = new Schema({
         type: String,
         default: '',
     },
+    razorpayOrderId: {
+        type: String,
+        default: '',
+    },
+
+    // Cancellation metadata
+    cancellationReason: {
+        type: String,
+        default: '',
+    },
+    cancelledAt: {
+        type: Date,
+    },
+    cancelledBy: {
+        type: String,
+        enum: ['', 'customer', 'seller'],
+        default: '',
+    },
+
+    // Refund transaction tracking
+    refundDetails: {
+        status: {
+            type: String,
+            enum: ['None', 'Pending', 'Processed', 'Failed'],
+            default: 'None',
+        },
+        refundId: { type: String, default: '' },
+        amount: { type: Number, default: 0 },
+        method: { type: String, default: '' },
+        notes: { type: String, default: '' },
+        processedAt: { type: Date },
+    },
+
+    // Return workflow
+    returnRequest: {
+        status: {
+            type: String,
+            enum: ['None', 'Requested', 'Approved', 'Rejected', 'Completed'],
+            default: 'None',
+        },
+        reason: { type: String, default: '' },
+        comments: { type: String, default: '' },
+        evidenceImages: [{ type: String }],
+        adminNotes: { type: String, default: '' },
+        requestedAt: { type: Date },
+        reviewedAt: { type: Date },
+    },
+
+    // Replacement workflow
+    replacementRequest: {
+        status: {
+            type: String,
+            enum: ['None', 'Requested', 'Approved', 'Rejected', 'Dispatched'],
+            default: 'None',
+        },
+        reason: { type: String, default: '' },
+        comments: { type: String, default: '' },
+        evidenceImages: [{ type: String }],
+        adminNotes: { type: String, default: '' },
+        requestedAt: { type: Date },
+        reviewedAt: { type: Date },
+        replacementOrderId: { type: Schema.Types.ObjectId, ref: 'Order' },
+    },
+    isReplacement: {
+        type: Boolean,
+        default: false,
+    },
+    parentOrderId: {
+        type: Schema.Types.ObjectId,
+        ref: 'Order',
+    },
 }, {
     timestamps: true,
 });
 
-// Indexes for fast customer query lookup and seller status filtering
 orderSchema.index({ userId: 1, createdAt: -1 });
 orderSchema.index({ status: 1 });
+orderSchema.index({ transactionId: 1 }, { sparse: true });
 
 const Order = mongoose.models.Order || mongoose.model('Order', orderSchema);
 export default Order;

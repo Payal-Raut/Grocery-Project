@@ -1,65 +1,44 @@
 import { test, describe } from 'node:test';
 import assert from 'node:assert';
 
-describe('Frontend API Client Architecture', () => {
-
-    test('ApiClient configures headers and serialization correctly', async () => {
-        // Mock fetch implementation
-        let capturedUrl = '';
-        let capturedConfig = {};
-
+describe('Grocify Frontend Client & Cart Calculations', () => {
+    test('ApiClient omits JSON Content-Type for FormData and preserves it for JSON', async () => {
+        const calls = [];
         const mockFetch = async (url, config) => {
-            capturedUrl = url;
-            capturedConfig = config;
-            return {
-                ok: true,
-                status: 200,
-                json: async () => ({ success: true, test: 123 }),
-            };
+            calls.push({ url, config });
+            return { ok: true, status: 200, json: async () => ({ success: true }) };
         };
 
-        // Simple class testing logic identical to client.js
         class TestApiClient {
-            constructor(baseURL) {
-                this.baseURL = baseURL;
-            }
-
+            constructor(baseURL) { this.baseURL = baseURL; }
             async request(endpoint, options = {}) {
-                const url = `${this.baseURL}${endpoint}`;
+                const isFormData = options.body instanceof FormData;
                 const headers = {
-                    'Content-Type': 'application/json',
+                    ...(isFormData ? {} : { 'Content-Type': 'application/json' }),
                     ...(options.headers || {}),
                 };
-
-                const config = {
-                    ...options,
-                    headers,
-                    credentials: 'include',
-                };
-
-                if (options.body && typeof options.body === 'object') {
+                const config = { ...options, headers, credentials: 'include' };
+                if (options.body && typeof options.body === 'object' && !isFormData) {
                     config.body = JSON.stringify(options.body);
                 }
-
-                return mockFetch(url, config);
+                return mockFetch(`${this.baseURL}${endpoint}`, config);
             }
         }
 
         const client = new TestApiClient('http://localhost:5000');
-        const res = await client.request('/api/health', {
-            method: 'POST',
-            body: { foo: 'bar' },
-        });
 
-        const data = await res.json();
-        assert.strictEqual(data.success, true);
-        assert.strictEqual(capturedUrl, 'http://localhost:5000/api/health');
-        assert.strictEqual(capturedConfig.credentials, 'include');
-        assert.strictEqual(capturedConfig.headers['Content-Type'], 'application/json');
-        assert.strictEqual(capturedConfig.body, JSON.stringify({ foo: 'bar' }));
+        await client.request('/api/order/create', { method: 'POST', body: { amount: 120 } });
+        assert.strictEqual(calls[0].config.headers['Content-Type'], 'application/json');
+        assert.strictEqual(calls[0].config.body, JSON.stringify({ amount: 120 }));
+
+        const fd = new FormData();
+        fd.append('name', 'Fresh Spinach');
+        await client.request('/api/product/add', { method: 'POST', body: fd });
+        assert.strictEqual(calls[1].config.headers['Content-Type'], undefined);
+        assert.ok(calls[1].config.body instanceof FormData);
     });
 
-    test('Harvest Basket pricing calculates totals and 2% tax rate correctly', () => {
+    test('Grocify basket pricing calculates subtotal, 2% tax, and grand total', () => {
         const cartItems = [
             { price: 100, offerPrice: 80, quantity: 2 },
             { price: 50, offerPrice: 40, quantity: 1 },
@@ -69,10 +48,8 @@ describe('Frontend API Client Architecture', () => {
         const tax = Math.round(subtotal * 0.02);
         const grandTotal = subtotal + tax;
 
-        assert.strictEqual(subtotal, 200); // 80*2 + 40*1 = 200
-        assert.strictEqual(tax, 4);       // 2% of 200 = 4
+        assert.strictEqual(subtotal, 200);
+        assert.strictEqual(tax, 4);
         assert.strictEqual(grandTotal, 204);
     });
-
 });
-
